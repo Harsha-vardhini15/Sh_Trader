@@ -1004,7 +1004,10 @@ export const App: React.FC = () => {
 
       {/* PnL Activity Heatmap (LeetCode Style) in the Footer */}
       <div className="relative z-10 max-w-[1140px] w-full mx-auto px-4 mb-4">
-        <LeetCodeHeatmap trades={allHistoricalTrades} />
+        <LeetCodeHeatmap 
+          trades={allHistoricalTrades} 
+          onSelectDateForHistory={() => setShowHistoryModal(true)}
+        />
       </div>
 
       {/* Footer */}

@@ -1,19 +1,20 @@
 import React, { useState, useMemo } from 'react';
-import { Flame, Trophy, TrendingUp, Calendar, Zap, ShieldCheck } from 'lucide-react';
+import { Flame, Trophy, TrendingUp, Calendar, Zap, ShieldCheck, ArrowRight, X } from 'lucide-react';
 import { TradeRecord } from '../types';
 import { getDailyPnLMap, DayPnLSummary } from '../services/supabaseService';
 
 interface LeetCodeHeatmapProps {
   trades: TradeRecord[];
+  onSelectDateForHistory?: (dateStr: string) => void;
 }
 
-export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
-  const [hoveredDay, setHoveredDay] = useState<{
-    dateStr: string;
-    summary?: DayPnLSummary;
-    x: number;
-    y: number;
-  } | null>(null);
+export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ 
+  trades,
+  onSelectDateForHistory,
+}) => {
+  // Currently active/inspected day (selected via click or hover)
+  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
 
   // Calculate daily PnL mapping
   const dailyMap = useMemo(() => {
@@ -89,32 +90,44 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
     };
   }, [dailyMap]);
 
+  // Active day summary data
+  const activeDaySummary = dailyMap[selectedDate];
+
   // Cell coloring logic
   const getCellColor = (dateStr: string) => {
+    const isSelected = dateStr === selectedDate;
     const data = dailyMap[dateStr];
+
     if (!data || data.tradeCount === 0) {
-      return 'bg-[#151226]/60 border border-white/5 hover:border-purple-400/50';
+      return isSelected 
+        ? 'bg-[#2a2448] border-2 border-purple-400 scale-125 z-10 shadow-glow-violet' 
+        : 'bg-[#151226]/80 border border-white/5 hover:border-purple-400/60 hover:scale-110';
     }
 
     const p = data.profit;
-    if (p > 50) return 'bg-emerald-400 border border-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.8)]';
-    if (p > 20) return 'bg-emerald-500 border border-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.6)]';
-    if (p > 5) return 'bg-emerald-600 border border-emerald-500';
-    if (p > 0) return 'bg-emerald-700/90 border border-emerald-600';
-    if (p === 0) return 'bg-cyan-700/80 border border-cyan-500';
-    if (p > -10) return 'bg-rose-900/90 border border-rose-800';
-    if (p > -30) return 'bg-rose-700 border border-rose-600 shadow-[0_0_8px_rgba(225,29,72,0.5)]';
-    return 'bg-crimson-bright border border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.8)]';
+    let colorClass = '';
+    if (p > 50) colorClass = 'bg-emerald-400 border border-emerald-300 shadow-[0_0_8px_rgba(52,211,153,0.8)]';
+    else if (p > 20) colorClass = 'bg-emerald-500 border border-emerald-400 shadow-[0_0_6px_rgba(16,185,129,0.6)]';
+    else if (p > 5) colorClass = 'bg-emerald-600 border border-emerald-500';
+    else if (p > 0) colorClass = 'bg-emerald-700/90 border border-emerald-600';
+    else if (p === 0) colorClass = 'bg-cyan-700/80 border border-cyan-500';
+    else if (p > -10) colorClass = 'bg-rose-900/90 border border-rose-800';
+    else if (p > -30) colorClass = 'bg-rose-700 border border-rose-600 shadow-[0_0_6px_rgba(225,29,72,0.5)]';
+    else colorClass = 'bg-crimson-bright border border-rose-400 shadow-[0_0_10px_rgba(244,63,94,0.8)]';
+
+    return isSelected 
+      ? `${colorClass} ring-2 ring-white scale-125 z-10` 
+      : `${colorClass} hover:scale-110 hover:z-10`;
   };
 
   return (
-    <div className="w-full glass-panel p-5 rounded-2xl border border-purple-500/20 shadow-2xl relative mt-4">
+    <div className="w-full p-5 rounded-2xl border border-purple-500/25 bg-gradient-to-b from-[#100c22]/95 via-[#0b0818]/95 to-[#07060b]/98 backdrop-blur-xl shadow-2xl relative select-none mt-4 transition-none">
       
-      {/* Background Watermark Highlight */}
-      <div className="absolute right-0 bottom-0 w-64 h-64 bg-purple-600/10 rounded-full blur-3xl pointer-events-none overflow-hidden"></div>
+      {/* Background Ambience */}
+      <div className="absolute right-0 bottom-0 w-64 h-64 bg-purple-600/10 rounded-full blur-3xl pointer-events-none"></div>
 
       {/* Header & Metrics Bar */}
-      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-4 mb-3 border-b border-white/10 gap-3">
+      <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-3 mb-3 border-b border-white/10 gap-3">
         
         {/* Title */}
         <div className="flex items-center space-x-2.5">
@@ -131,7 +144,7 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
               </span>
             </div>
             <p className="text-[11px] font-mono text-slate-400 mt-0.5">
-              Daily visual distribution of trading performance inspired by LeetCode contribution grids.
+              Click any square to inspect day performance or filter history.
             </p>
           </div>
         </div>
@@ -172,12 +185,12 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
 
       </div>
 
-      {/* Heatmap Grid Container */}
+      {/* Heatmap Grid Container (Rock-Solid Scrolling, Zero Glitch) */}
       <div className="overflow-x-auto pb-2 scrollbar-thin">
         <div className="min-w-[800px]">
           
           {/* Day Rows Container */}
-          <div className="flex space-x-1">
+          <div className="flex space-x-1 py-1">
             
             {/* Weekday labels */}
             <div className="flex flex-col justify-between text-[9px] font-mono text-slate-500 pr-2 py-0.5 select-none">
@@ -192,21 +205,15 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
               <div key={wIndex} className="flex flex-col space-y-1">
                 {week.map((day) => {
                   return (
-                    <div
+                    <button
                       key={day.dateStr}
-                      onMouseEnter={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        setHoveredDay({
-                          dateStr: day.dateStr,
-                          summary: dailyMap[day.dateStr],
-                          x: rect.left + rect.width / 2,
-                          y: rect.top - 8,
-                        });
-                      }}
-                      onMouseLeave={() => setHoveredDay(null)}
-                      className={`w-3.5 h-3.5 rounded-[3px] transition-all duration-200 cursor-pointer ${getCellColor(
+                      type="button"
+                      onClick={() => setSelectedDate(day.dateStr)}
+                      onMouseEnter={() => setSelectedDate(day.dateStr)}
+                      className={`w-3.5 h-3.5 rounded-[3px] transition-transform duration-100 outline-none ${getCellColor(
                         day.dateStr
                       )}`}
+                      title={`${day.dateStr}: ${dailyMap[day.dateStr]?.profit ? `$${dailyMap[day.dateStr].profit.toFixed(2)}` : 'No trades'}`}
                     />
                   );
                 })}
@@ -216,11 +223,11 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
           </div>
 
           {/* Legend */}
-          <div className="flex items-center justify-between pt-3 mt-2 border-t border-white/5 font-mono text-[10px] text-slate-400">
+          <div className="flex items-center justify-between pt-2.5 mt-2 border-t border-white/5 font-mono text-[10px] text-slate-400">
             <div className="flex items-center space-x-1.5">
               <span>Less Profit</span>
               <div className="flex items-center space-x-1">
-                <span className="w-3 h-3 rounded-[2px] bg-[#151226]/60 border border-white/5"></span>
+                <span className="w-3 h-3 rounded-[2px] bg-[#151226]/80 border border-white/5"></span>
                 <span className="w-3 h-3 rounded-[2px] bg-emerald-800"></span>
                 <span className="w-3 h-3 rounded-[2px] bg-emerald-600"></span>
                 <span className="w-3 h-3 rounded-[2px] bg-emerald-500"></span>
@@ -245,45 +252,52 @@ export const LeetCodeHeatmap: React.FC<LeetCodeHeatmapProps> = ({ trades }) => {
         </div>
       </div>
 
-      {/* Floating Hover Tooltip */}
-      {hoveredDay && (
-        <div 
-          className="fixed z-50 pointer-events-none transform -translate-x-1/2 -translate-y-full px-3 py-2 rounded-xl bg-[#090714]/95 border border-purple-500/40 shadow-2xl backdrop-blur-xl font-mono text-xs text-white"
-          style={{
-            left: `${hoveredDay.x}px`,
-            top: `${hoveredDay.y}px`,
-          }}
-        >
-          <div className="font-bold text-slate-200 mb-0.5">
-            {new Date(hoveredDay.dateStr).toLocaleDateString(undefined, {
-              weekday: 'short',
-              year: 'numeric',
-              month: 'short',
-              day: 'numeric',
-            })}
-          </div>
-          {hoveredDay.summary && hoveredDay.summary.tradeCount > 0 ? (
-            <div className="space-y-0.5 text-[11px]">
-              <div className="flex justify-between space-x-3">
-                <span className="text-slate-400">Net PnL:</span>
-                <span className={`font-bold ${hoveredDay.summary.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {hoveredDay.summary.profit >= 0 ? '+' : ''}${hoveredDay.summary.profit.toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between space-x-3 text-slate-300">
-                <span className="text-slate-400">Activity:</span>
-                <span>{hoveredDay.summary.tradeCount} Trades ({hoveredDay.summary.wins}W • {hoveredDay.summary.losses}L)</span>
-              </div>
-              <div className="flex justify-between space-x-3 text-slate-300">
-                <span className="text-slate-400">Win Rate:</span>
-                <span className="text-emerald-400 font-semibold">{hoveredDay.summary.winRate.toFixed(1)}%</span>
-              </div>
+      {/* Embedded Rock-Solid Day Inspector Card (Never Jitters or Glitches) */}
+      <div className="mt-3 p-3 rounded-xl bg-[#080612]/90 border border-purple-500/20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 font-mono text-xs">
+        
+        {/* Date Display */}
+        <div className="flex items-center space-x-2">
+          <span className="px-2.5 py-1 rounded-lg bg-purple-500/15 border border-purple-500/30 text-purple-300 font-bold text-xs flex items-center space-x-1.5">
+            <Calendar className="w-3.5 h-3.5" />
+            <span>
+              {new Date(selectedDate).toLocaleDateString(undefined, {
+                weekday: 'short',
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+              })}
+            </span>
+          </span>
+
+          {activeDaySummary && activeDaySummary.tradeCount > 0 ? (
+            <div className="flex items-center space-x-2.5 text-xs">
+              <span className={`font-extrabold text-sm ${activeDaySummary.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {activeDaySummary.profit >= 0 ? '+' : ''}${activeDaySummary.profit.toFixed(2)} Net PnL
+              </span>
+              <span className="text-slate-400">
+                ({activeDaySummary.tradeCount} Trades • {activeDaySummary.wins}W / {activeDaySummary.losses}L • {activeDaySummary.winRate.toFixed(1)}% Win Rate)
+              </span>
             </div>
           ) : (
-            <span className="text-[11px] text-slate-500 italic">No trades executed on this date</span>
+            <span className="text-slate-500 italic text-xs">
+              No trade activity recorded on this date.
+            </span>
           )}
         </div>
-      )}
+
+        {/* View in History Action Button */}
+        {onSelectDateForHistory && activeDaySummary && activeDaySummary.tradeCount > 0 && (
+          <button
+            type="button"
+            onClick={() => onSelectDateForHistory(selectedDate)}
+            className="flex items-center space-x-1.5 px-3 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 hover:text-white transition-all text-[11px] font-bold"
+          >
+            <span>View Date in History</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        )}
+
+      </div>
 
     </div>
   );
