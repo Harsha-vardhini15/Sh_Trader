@@ -66,6 +66,13 @@ export const DedicatedHistoryModal: React.FC<DedicatedHistoryModalProps> = ({
     return d.toISOString().split('T')[0];
   }, []);
 
+  // Automatically refresh latest trades from cloud database when modal opens
+  React.useEffect(() => {
+    if (isOpen && onRefreshHistory) {
+      onRefreshHistory();
+    }
+  }, [isOpen]);
+
   // Filtered trades calculation
   const filteredTrades = useMemo(() => {
     return history.filter((trade) => {
