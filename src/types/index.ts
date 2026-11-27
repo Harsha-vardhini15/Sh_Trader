@@ -1,5 +1,24 @@
 export type TradeMode = 'SAFE' | 'RUSH' | 'TARGET_WIN1';
 
+export type TradingStrategy = 
+  | 'QXB FLOKI ZX'
+  | 'SOMBRA XIN'
+  | 'FOXIO ZX AI'
+  | 'BRAZILIAN FREXYY'
+  | 'ZINXES CLU'
+  | 'NOXZZ XU'
+  | 'CHINEXA PRO';
+
+export const TRADING_STRATEGIES: TradingStrategy[] = [
+  'QXB FLOKI ZX',
+  'SOMBRA XIN',
+  'FOXIO ZX AI',
+  'BRAZILIAN FREXYY',
+  'ZINXES CLU',
+  'NOXZZ XU',
+  'CHINEXA PRO'
+];
+
 export type SessionStatus = 
   | 'IDLE' 
   | 'ACTIVE' 
@@ -21,6 +40,10 @@ export interface TradeRecord {
   balanceAfter: number;
   mode: TradeMode;
   timestamp: number;
+  formattedDate: string; // YYYY-MM-DD
+  formattedTime: string; // HH:mm:ss
+  strategy: TradingStrategy | string;
+  note?: string;
   winsAfter: number;
   lossesAfter: number;
   remainingWinsAfter: number;
@@ -36,6 +59,7 @@ export interface SessionConfig {
   reqWins: number;
   stopLoss: number;
   mode: TradeMode;
+  strategy?: TradingStrategy;
 }
 
 export interface SessionState {
@@ -53,4 +77,5 @@ export interface SessionState {
   statusReason?: string;
   startTime: number | null;
   endTime: number | null;
+  strategy?: TradingStrategy;
 }

@@ -194,6 +194,7 @@ export function executeTrade(
     newBalance
   );
 
+  const now = new Date();
   const tradeRecord: TradeRecord = {
     id: `trade-${newTotalTrades}-${Date.now()}`,
     tradeNumber: newTotalTrades,
@@ -204,7 +205,11 @@ export function executeTrade(
     balanceBefore: currentBalance,
     balanceAfter: newBalance,
     mode: config.mode,
+    strategy: config.strategy || 'QXB FLOKI ZX',
+    note: '',
     timestamp: Date.now(),
+    formattedDate: now.toISOString().split('T')[0],
+    formattedTime: now.toTimeString().split(' ')[0],
     winsAfter: newWins,
     lossesAfter: newLosses,
     remainingWinsAfter: Math.max(0, config.reqWins - newWins),

@@ -12,7 +12,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { TradeMode, TradeResult, TradeRecord, SessionState, SessionConfig } from './types';
+import { TradeMode, TradeResult, TradeRecord, SessionState, SessionConfig, TradingStrategy, TRADING_STRATEGIES } from './types';
 import { 
   calculateNextStake, 
   executeTrade, 
@@ -29,13 +29,16 @@ import {
   getSoundMuted 
 } from './utils/soundEffects';
 import { VisualAnalytics } from './components/VisualAnalytics';
-import { TradeHistoryModal } from './components/TradeHistoryModal';
+import { DedicatedHistoryModal } from './components/DedicatedHistoryModal';
+import { TradeNoteModal } from './components/TradeNoteModal';
+import { LeetCodeHeatmap } from './components/LeetCodeHeatmap';
 import { FormulaGuideModal } from './components/FormulaGuideModal';
 import { LoginGateway } from './components/LoginGateway';
 import { CinematicIntroOverlay } from './components/CinematicIntroOverlay';
 import { AudioSettingsModal } from './components/AudioSettingsModal';
 import { TerminalAlertModal, AlertModalType } from './components/TerminalAlertModal';
 import { TerminalToast, ToastMessage, ToastType } from './components/TerminalToast';
+import { saveTradeRecord, updateTradeNote, fetchAllTrades, deleteTradeRecord } from './services/supabaseService';
 import { 
   playWinAudio, 
   playLossAudio, 
@@ -62,6 +65,7 @@ export const App: React.FC = () => {
   const [reqWinsInput, setReqWinsInput] = useState<number>(4);
   const [stopLossInput, setStopLossInput] = useState<number>(0);
   const [modeInput, setModeInput] = useState<TradeMode>('SAFE');
+  const [strategyInput, setStrategyInput] = useState<TradingStrategy>('QXB FLOKI ZX');
 
   // Active Session Engine state
   const [bankroll, setBankroll] = useState<number>(100);
@@ -71,13 +75,32 @@ export const App: React.FC = () => {
   const [reqWins, setReqWins] = useState<number>(4);
   const [stopLossAmount, setStopLossAmount] = useState<number>(0);
   const [activeMode, setActiveMode] = useState<TradeMode>('SAFE');
+  const [activeStrategy, setActiveStrategy] = useState<TradingStrategy>('QXB FLOKI ZX');
 
   const [profit, setProfit] = useState<number>(0);
   const [wins, setWins] = useState<number>(0);
   const [losses, setLosses] = useState<number>(0);
   const [used, setUsed] = useState<number>(0);
   const [history, setHistory] = useState<TradeRecord[]>([]);
+  const [allHistoricalTrades, setAllHistoricalTrades] = useState<TradeRecord[]>([]);
+  const [activeTradeForNote, setActiveTradeForNote] = useState<TradeRecord | null>(null);
+  const [showNoteModal, setShowNoteModal] = useState<boolean>(false);
   const [sessionEnded, setSessionEnded] = useState<boolean>(false);
+
+  // Load all historical trades from dual storage (LocalStorage + Supabase) on initial load
+  useEffect(() => {
+    fetchAllTrades().then((loaded) => {
+      setAllHistoricalTrades(loaded);
+    });
+  }, []);
+
+  // Save Trade Note callback
+  const handleSaveTradeNote = async (tradeId: string, note: string) => {
+    await updateTradeNote(tradeId, note);
+    setHistory((prev) => prev.map((t) => (t.id === tradeId ? { ...t, note } : t)));
+    setAllHistoricalTrades((prev) => prev.map((t) => (t.id === tradeId ? { ...t, note } : t)));
+    showToast('Trade note recorded successfully!', 'success');
+  };
 
   // Editable Amount field
   const [amountVal, setAmountVal] = useState<string>('3');
@@ -177,6 +200,7 @@ export const App: React.FC = () => {
     setReqWins(rw);
     setStopLossAmount(sl);
     setActiveMode(modeInput);
+    setActiveStrategy(strategyInput);
 
     setProfit(0);
     setWins(0);
@@ -302,6 +326,10 @@ export const App: React.FC = () => {
     const newUsed = used + 1;
     const balanceAfter = bankroll + newProfit;
 
+    const now = new Date();
+    const formattedDate = now.toISOString().split('T')[0];
+    const formattedTime = now.toTimeString().split(' ')[0];
+
     const record: TradeRecord = {
       id: `trade-${newUsed}-${Date.now()}`,
       tradeNumber: newUsed,
@@ -312,7 +340,11 @@ export const App: React.FC = () => {
       balanceBefore,
       balanceAfter,
       mode: activeMode,
+      strategy: activeStrategy,
+      note: '',
       timestamp: Date.now(),
+      formattedDate,
+      formattedTime,
       winsAfter: newWins,
       lossesAfter: newLosses,
       remainingWinsAfter: Math.max(0, reqWins - newWins),
@@ -324,6 +356,14 @@ export const App: React.FC = () => {
     setLosses(newLosses);
     setUsed(newUsed);
     setHistory((prev) => [record, ...prev]);
+    setAllHistoricalTrades((prev) => [record, ...prev]);
+
+    // Save to LocalStorage + Supabase Backend
+    saveTradeRecord(record);
+
+    // Prompt quick note taking modal for this trade
+    setActiveTradeForNote(record);
+    setShowNoteModal(true);
 
     // Update next stake
     const nextStake = computeNextStake(
@@ -354,6 +394,10 @@ export const App: React.FC = () => {
     playUndoSound();
 
     const [last, ...rest] = history;
+    // Remove from local and Supabase storage
+    deleteTradeRecord(last.id);
+    setAllHistoricalTrades((prev) => prev.filter((t) => t.id !== last.id));
+
     const newUsed = Math.max(0, used - 1);
     let newWins = wins;
     let newLosses = losses;
@@ -716,6 +760,28 @@ export const App: React.FC = () => {
                 </select>
               </div>
 
+              {/* Trading Strategy Selection (Card 1 Request) */}
+              <div>
+                <label className="flex items-center justify-between text-slate-300 mb-1">
+                  <span className="flex items-center space-x-1">
+                    <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                    <span>Trading Strategy</span>
+                  </span>
+                  <span className="text-[10px] text-purple-400 font-mono font-semibold">Active Signal</span>
+                </label>
+                <select
+                  value={strategyInput}
+                  onChange={(e) => setStrategyInput(e.target.value as TradingStrategy)}
+                  className="w-full input-luminous px-3 py-2 rounded-xl font-mono text-xs text-purple-200 cursor-pointer border border-purple-500/30 font-semibold"
+                >
+                  {TRADING_STRATEGIES.map((strat) => (
+                    <option key={strat} value={strat} className="bg-[#0b0818] text-white">
+                      ⚡ {strat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {/* Action Buttons Row */}
               <div className="flex items-center space-x-2 pt-2">
                 <button
@@ -765,9 +831,12 @@ export const App: React.FC = () => {
               </div>
             </div>
 
-            {/* Trade Counter Info */}
-            <div className="text-center font-mono text-xs text-slate-300 mb-3">
-              Trade #{used + 1} of {totalTrades}
+            {/* Trade Counter Info & Active Strategy Badge */}
+            <div className="flex items-center justify-between font-mono text-xs text-slate-300 mb-3 px-1">
+              <span>Trade #{used + 1} of {totalTrades}</span>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/20 border border-purple-500/40 text-purple-300 shadow-glow-violet">
+                ⚡ {activeStrategy}
+              </span>
             </div>
 
             {/* Next Amount Input */}
@@ -933,9 +1002,14 @@ export const App: React.FC = () => {
         )}
       </main>
 
+      {/* PnL Activity Heatmap (LeetCode Style) in the Footer */}
+      <div className="relative z-10 max-w-[1140px] w-full mx-auto px-4 mb-4">
+        <LeetCodeHeatmap trades={allHistoricalTrades} />
+      </div>
+
       {/* Footer */}
       <footer className="relative z-10 py-3 text-center text-xs font-mono text-emerald-400 bg-dark-950/80 border-t border-slate-800/60 mt-auto">
-        Powered by SH TRADER • Institutional Money Management
+        Powered by SH TRADER • Institutional Money Management & Quantitative Signal Staking
       </footer>
 
       {/* ======================================================== */}
@@ -966,17 +1040,26 @@ export const App: React.FC = () => {
       {/* 2. Floating Cyberpunk Toast */}
       <TerminalToast toast={toast} onDismiss={() => setToast(null)} />
 
-      {/* 3. Trade History Modal */}
-      <TradeHistoryModal
+      {/* 3. Dedicated History Ledger Modal (Date Selection, Colorful Watermark, PDF & CSV Export, Supabase Sync) */}
+      <DedicatedHistoryModal
         isOpen={showHistoryModal}
         onClose={() => setShowHistoryModal(false)}
-        history={history}
-        onUndoLastTrade={handleUndo}
-        wins={wins}
-        losses={losses}
-        profit={profit}
-        targetDollar={targetDollar}
-        stopLossAmount={stopLossAmount}
+        history={allHistoricalTrades}
+        onRefreshHistory={() => {
+          fetchAllTrades().then(setAllHistoricalTrades);
+        }}
+        onEditTradeNote={(trade) => {
+          setActiveTradeForNote(trade);
+          setShowNoteModal(true);
+        }}
+      />
+
+      {/* 3b. Interactive Trade Note Taking Modal */}
+      <TradeNoteModal
+        isOpen={showNoteModal}
+        trade={activeTradeForNote}
+        onSaveNote={handleSaveTradeNote}
+        onClose={() => setShowNoteModal(false)}
       />
 
       {/* 4. Formula Specs Guide Modal */}
